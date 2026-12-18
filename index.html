@@ -1,463 +1,537 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GTA V - Three.js Web Simulator</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-    body, html { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Arial Black', Impact, sans-serif; }
-
-    /* Video Loading Overlay */
-    #loading-screen {
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: #000; z-index: 9999; display: flex; flex-direction: column;
-      align-items: center; justify-content: center;
-    }
-    #loading-video { width: 100%; height: 100%; object-fit: cover; }
-    #start-prompt {
-      position: absolute; bottom: 40px; color: #fff; font-size: 20px;
-      letter-spacing: 2px; text-transform: uppercase; background: rgba(0,0,0,0.7);
-      padding: 12px 28px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.3);
-      cursor: pointer; display: none; transition: 0.2s;
-    }
-    #start-prompt:hover { background: #fff; color: #000; }
-
-    /* HUD Overlay */
-    #hud {
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      pointer-events: none; z-index: 100; display: none;
-    }
-    /* Radar / Minimap */
-    #minimap-container {
-      position: absolute; bottom: 25px; left: 25px; width: 170px; height: 110px;
-      background: rgba(10, 15, 20, 0.85); border: 2px solid #333; border-radius: 4px;
-      box-shadow: 0 4px 15px rgba(0,0,0,0.8); overflow: hidden;
-    }
-    #radar-canvas { width: 100%; height: 100%; }
-    #hud-bars {
-      position: absolute; bottom: 10px; left: 25px; width: 170px; display: flex; gap: 4px;
-    }
-    .bar { height: 6px; flex: 1; border-radius: 1px; }
-    .bar-health { background: #2ecc71; }
-    .bar-armor { background: #3498db; }
-    .bar-special { background: #f1c40f; }
-
-    /* Wanted Level Stars */
-    #wanted-stars {
-      position: absolute; top: 25px; right: 25px; display: flex; gap: 6px; font-size: 24px; color: #555;
-    }
-    .star.active { color: #f39c12; text-shadow: 0 0 10px #f1c40f; animation: pulse 1s infinite alternate; }
-    @keyframes pulse { from { opacity: 0.6; } to { opacity: 1; } }
-
-    /* Character Switch Wheel */
-    #char-wheel {
-      position: absolute; bottom: 40px; right: 40px; width: 140px; height: 140px;
-      border-radius: 50%; background: rgba(0,0,0,0.6); border: 2px solid rgba(255,255,255,0.2);
-      display: none; align-items: center; justify-content: center; pointer-events: auto;
-    }
-    .char-segment {
-      position: absolute; width: 50px; height: 50px; border-radius: 50%;
-      display: flex; align-items: center; justify-content: center; font-size: 11px;
-      color: #fff; font-weight: bold; cursor: pointer; transition: 0.2s; border: 2px solid transparent;
-    }
-    .char-segment:hover, .char-segment.selected { transform: scale(1.15); border-color: #fff; }
-    #char-m { top: 6px; left: 45px; background: #2980b9; }  /* Michael - Blue */
-    #char-f { bottom: 10px; left: 12px; background: #27ae60; } /* Franklin - Green */
-    #char-t { bottom: 10px; right: 12px; background: #e67e22; } /* Trevor - Orange */
-
-    /* Controls banner */
-    #controls-hint {
-      position: absolute; top: 20px; left: 20px; color: rgba(255,255,255,0.8);
-      font-family: sans-serif; font-size: 12px; line-height: 1.6;
-      background: rgba(0,0,0,0.5); padding: 10px 14px; border-left: 3px solid #f39c12;
-    }
-
-    /* Pause / GTA Menu */
-    #pause-menu {
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(8, 12, 16, 0.95); z-index: 500; display: none;
-      color: #fff; padding: 40px 60px;
-    }
-    .menu-header { display: flex; gap: 30px; border-bottom: 2px solid #333; padding-bottom: 12px; margin-bottom: 30px; }
-    .tab { font-size: 18px; color: #888; cursor: pointer; letter-spacing: 1px; }
-    .tab.active { color: #fff; border-bottom: 3px solid #e74c3c; padding-bottom: 9px; }
-    .menu-item { font-size: 24px; margin: 15px 0; color: #aaa; cursor: pointer; }
-    .menu-item:hover { color: #fff; transform: translateX(10px); }
-  </style>
-  <!-- Three.js + OrbitControls -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Santa Vista — Open World Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
+<canvas id="gl"></canvas>
 
-  <!-- 1. GTA Loading Screen Video -->
-  <div id="loading-screen">
-    <video id="loading-video" playsinline muted autoplay loop>
-      <source src="GTA-V-FULL-Loading-Screen-INTRO-Grand-Theft-Auto-5.mp4" type="video/mp4">
-    </video>
-    <div id="start-prompt">CLICK TO ENTER LOS SANTOS</div>
+<section id="title">
+  <div class="title-inner">
+    <p class="kicker">Open World Prototype</p>
+    <h1>SANTA<br>VISTA</h1>
+    <button id="start">Press to start</button>
+    <div class="controls-grid">
+      <div><b>W A S D</b> move / drive</div><div><b>Shift</b> sprint</div>
+      <div><b>Space</b> jump / handbrake</div><div><b>F</b> enter / exit vehicle</div>
+      <div><b>Click</b> fire at cursor</div><div><b>Right-drag</b> / <b>← →</b> camera</div>
+      <div><b>Hold Tab</b> weapon wheel</div><div><b>Hold Q</b> switch character</div>
+      <div><b>R</b> radio · <b>H</b> horn</div><div><b>Z</b> special ability</div>
+      <div><b>Esc</b> pause · map · settings</div><div><b>1–6</b> weapons</div>
+    </div>
+    <p class="fine">Original city, characters and vehicles. Browser-based tribute to the open-world crime genre.</p>
   </div>
+</section>
 
-  <!-- 2. GTA HUD -->
-  <div id="hud">
-    <div id="controls-hint">
-      <b>[W, A, S, D]</b> Drive / Move<br>
-      <b>[SPACE]</b> Handbrake<br>
-      <b>[V]</b> Switch Camera<br>
-      <b>[LEFT ALT]</b> Character Switch Wheel<br>
-      <b>[ESC]</b> Pause Menu
-    </div>
-
-    <div id="wanted-stars">
-      <span class="star active">&#9733;</span>
-      <span class="star active">&#9733;</span>
-      <span class="star">&#9733;</span>
-      <span class="star">&#9733;</span>
-      <span class="star">&#9733;</span>
-    </div>
-
-    <div id="minimap-container">
-      <canvas id="radar-canvas" width="170" height="110"></canvas>
-    </div>
-    <div id="hud-bars">
-      <div class="bar bar-health" id="bar-hp"></div>
-      <div class="bar bar-armor" id="bar-arm"></div>
-      <div class="bar bar-special" id="bar-sp"></div>
-    </div>
-
-    <!-- Character Wheel (Hold Alt) -->
-    <div id="char-wheel">
-      <div class="char-segment selected" id="char-m">M</div>
-      <div class="char-segment" id="char-f">F</div>
-      <div class="char-segment" id="char-t">T</div>
-    </div>
+<section id="loading" class="hidden">
+  <video id="loadvid" playsinline preload="auto" src="assets/loading.mp4"></video>
+  <div class="ld-shade"></div>
+  <div class="ld-ui">
+    <div id="ldtext">Loading</div>
+    <div class="ld-bar"><i id="ldfill"></i></div>
+    <div id="ldhint"></div>
   </div>
+</section>
 
-  <!-- 3. GTA Pause Menu -->
-  <div id="pause-menu">
-    <div class="menu-header">
-      <div class="tab active">MAP</div>
-      <div class="tab">BRIEF</div>
-      <div class="tab">GAME</div>
-      <div class="tab">SETTINGS</div>
-    </div>
-    <div class="menu-item" onclick="togglePause()">RESUME STORY</div>
-    <div class="menu-item" onclick="spawnNewVehicle()">RESPAWN SUPERCAR</div>
-    <div class="menu-item" onclick="switchTimeOfDay()">CYCLE WEATHER / TIME</div>
+<div id="hud" class="hidden">
+  <div id="notify"></div>
+  <div id="tr">
+    <div id="clock">12:00</div>
+    <div id="money">$0</div>
+    <div id="wanted"><span>★</span><span>★</span><span>★</span><span>★</span><span>★</span></div>
+    <div id="weapon"><canvas id="wicon" width="120" height="56"></canvas><div><div id="wname">Fists</div><div id="ammo">—</div></div></div>
   </div>
+  <div id="radarwrap">
+    <div id="street">—</div>
+    <div id="radar"><canvas id="minimap" width="520" height="368"></canvas></div>
+    <div id="bars"><div class="bar hp"><i id="hp"></i></div><div class="bar ar"><i id="ar"></i></div></div>
+    <div class="bar sp"><i id="sp"></i></div>
+  </div>
+  <div id="prompt"></div>
+  <div id="vname"></div>
+  <div id="area"></div>
+  <div id="speedo"></div>
+  <div id="radio"></div>
+  <div id="cross"></div>
+  <div id="subtitle"></div>
+</div>
 
-  <div id="webgl-container"></div>
+<div id="wheel-char" class="wheel hidden"></div>
+<div id="wheel-weapon" class="wheel hidden"></div>
+<div id="clouds"></div>
+<div id="wasted" class="hidden"><span id="wtext">WASTED</span></div>
 
-  <script>
-    // --- Video Loading Screen Flow ---
-    const video = document.getElementById('loading-video');
-    const startBtn = document.getElementById('start-prompt');
-    const loadingScreen = document.getElementById('loading-screen');
-    const hud = document.getElementById('hud');
+<section id="pause" class="hidden">
+  <nav>
+    <button data-tab="map" class="on">Map</button><button data-tab="stats">Stats</button><button data-tab="brief">Controls</button><button data-tab="settings">Settings</button>
+    <button id="resume">Resume</button>
+  </nav>
+  <div id="tab-map" class="tab"><canvas id="bigmap" width="720" height="720"></canvas><p class="hint">Click the map to set a waypoint. Click again on the pin to clear it.</p></div>
+  <div id="tab-stats" class="tab hidden"></div>
+  <div id="tab-brief" class="tab hidden">
+    <table>
+      <tr><td>Move / drive</td><td>W A S D</td></tr><tr><td>Sprint</td><td>Shift</td></tr><tr><td>Jump / handbrake</td><td>Space</td></tr>
+      <tr><td>Enter / exit vehicle</td><td>F</td></tr><tr><td>Fire</td><td>Left click (aims at cursor)</td></tr><tr><td>Camera</td><td>Right-drag, ← →, wheel to zoom</td></tr>
+      <tr><td>Weapon wheel</td><td>Hold Tab, or press 1–6</td></tr><tr><td>Switch character</td><td>Hold Q, or press 1–3 while the wheel is open</td></tr>
+      <tr><td>Horn / radio</td><td>H / R</td></tr><tr><td>Special ability</td><td>Z</td></tr><tr><td>Pause</td><td>Esc or P</td></tr>
+    </table>
+  </div>
+  <div id="tab-settings" class="tab hidden">
+    <label>Sound effects <input type="range" id="s-sfx" min="0" max="1" step="0.05" value="0.7"></label>
+    <label>Radio volume <input type="range" id="s-music" min="0" max="1" step="0.05" value="0.5"></label>
+    <label>Field of view <input type="range" id="s-fov" min="50" max="95" step="1" value="68"></label>
+    <label>Minimap zoom <input type="range" id="s-zoom" min="80" max="260" step="10" value="150"></label>
+    <label>Shadows <input type="checkbox" id="s-shadow" checked></label>
+    <label>Day length (real seconds / game hour) <input type="range" id="s-day" min="10" max="180" step="5" value="45"></label>
+  </div>
+</section>
+<script type="module" src="main.js"></script>
+<script data-pplx-inline-edit>
+(function () {
+  if (window === window.top) return;
 
-    // Show start button after brief intro buffering
-    setTimeout(() => {
-      startBtn.style.display = 'block';
-    }, 1500);
+  const allowedParentOrigins = ["https://www.perplexity.ai","https://perplexity.ai","https://testing.perplexity.ai","https://staging.perplexity.ai","https://*.preview.i.perplexity.ai","http://perplexity.localhost","http://localhost:1420","http://127.0.0.1:1420","http://localhost:3000","http://127.0.0.1:3000","http://localhost:5173","http://127.0.0.1:5173"];
+  const MAX_FONT_BYTES = 500 * 1024;
+  const MAX_TOTAL_FONT_BYTES = 2 * 1024 * 1024;
+  const DEFAULT_LINE_HEIGHT = 16;
+  let scrollForwarding = false;
+  let scrollRaf = 0;
+  let trustedTopOrigin = null;
 
-    startBtn.addEventListener('click', () => {
-      video.pause();
-      loadingScreen.style.display = 'none';
-      hud.style.display = 'block';
-      initGame();
-    });
+  // Allow entries like "https://*.preview.i.perplexity.ai" — the wildcard
+  // matches a single DNS label (no dots), so "https://*.foo" cannot stretch
+  // across multiple labels.
+  function matchesAllowedOrigin(origin) {
+    if (!origin) return false;
+    for (const entry of allowedParentOrigins) {
+      if (!entry.includes("*")) {
+        if (entry === origin) return true;
+        continue;
+      }
+      const pattern = new RegExp(
+        "^" +
+          entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^.]+") +
+          "$",
+      );
+      if (pattern.test(origin)) return true;
+    }
+    return false;
+  }
 
-    // --- Three.js Los Santos Scene Setup ---
-    let scene, camera, renderer;
-    let car, wheels = [];
-    let buildings = [];
-    let isPaused = false;
-    let isAltDown = false;
-    let cameraMode = 0; // 0: Close, 1: Far, 2: Bumper
+  // Trust decision: when the sender is same-origin-visible (event.origin is a
+  // real origin like https://www.perplexity.ai) we trust event.origin directly.
+  // When event.origin is "null" (opaque broker srcdoc), we fall back to the
+  // broker's stamped `parentOrigin` to identify the top window. The fallback
+  // is claim-only — we rely on the browser's native `targetOrigin` enforcement
+  // on the response path (see postToTrustedTop) to ensure replies can't be
+  // delivered to anyone but the actual top window of that claimed origin.
+  function getTrustedParentOrigin(event) {
+    const forwardedParentOrigin =
+      typeof event.data.parentOrigin === "string" ? event.data.parentOrigin : null;
+    const parentOrigin = event.origin === "null" ? forwardedParentOrigin : event.origin;
+    return matchesAllowedOrigin(parentOrigin) ? parentOrigin : null;
+  }
 
-    const carState = {
-      x: 0, z: 0,
-      angle: 0,
-      speed: 0,
-      maxSpeed: 1.8,
-      accel: 0.04,
-      friction: 0.98,
-      turnSpeed: 0.035
+  // All responses go to window.top with targetOrigin = the allowlisted origin.
+  // An attacker that iframes us inside their own null-origin broker can claim
+  // any parentOrigin they like, but the browser will drop the reply whenever
+  // the real top's origin doesn't match — so the screenshot never leaves.
+  function postToTrustedTop(message) {
+    if (!trustedTopOrigin) return;
+    try {
+      window.top.postMessage(message, trustedTopOrigin);
+    } catch (_error) {}
+  }
+
+  const PICK_CAPABILITIES = ["pick"];
+  const PICK_CHAIN_LENGTH = 4;
+  const PICK_MAX_TEXT_CHARS = 120;
+  const PICK_MAX_HTML_CHARS = 300;
+
+  function truncate(value, maxChars) {
+    return value.length > maxChars ? value.slice(0, maxChars - 1) + "…" : value;
+  }
+
+  function isPickableElement(element) {
+    return (
+      element instanceof Element &&
+      element !== document.documentElement &&
+      element !== document.body
+    );
+  }
+
+  function resolvePickTarget(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const element = document.elementFromPoint(x, y);
+    return isPickableElement(element) ? element.closest("svg") || element : null;
+  }
+
+  function pickLabel(element) {
+    if (element.id) return element.localName + "#" + element.id;
+    return [element.localName].concat(Array.from(element.classList).slice(0, 2)).join(".");
+  }
+
+  // Only attributes that help find the element in source. data-* values and URL
+  // query strings or fragments can carry tokens.
+  const PICK_ATTRIBUTES = new Set([
+    "id",
+    "class",
+    "name",
+    "type",
+    "role",
+    "alt",
+    "aria-label",
+    "href",
+    "src",
+  ]);
+
+  function pickAttributeValue(attribute) {
+    return attribute.name === "href" || attribute.name === "src"
+      ? attribute.value.split(/[?#]/)[0]
+      : attribute.value;
+  }
+
+  function describePickElement(element) {
+    const chain = [];
+    for (
+      let current = element;
+      isPickableElement(current) && chain.length < PICK_CHAIN_LENGTH;
+      current = current.parentElement
+    ) {
+      chain.unshift(current);
+    }
+    const attributes = Array.from(element.attributes)
+      .filter((attribute) => PICK_ATTRIBUTES.has(attribute.name))
+      .map((attribute) => ` ${attribute.name}="${pickAttributeValue(attribute).replace(/"/g, "&quot;")}"`)
+      .join("");
+    const text = (element.innerText || element.textContent || "").replace(/\s+/g, " ").trim();
+    return {
+      chain: chain.map(pickLabel),
+      html: truncate(`<${element.localName}${attributes}>`, PICK_MAX_HTML_CHARS),
+      text: text ? truncate(text, PICK_MAX_TEXT_CHARS) : undefined,
     };
+  }
 
-    const keys = {};
-    window.addEventListener('keydown', (e) => {
-      keys[e.key.toLowerCase()] = true;
-      if (e.key === 'Alt') {
-        e.preventDefault();
-        document.getElementById('char-wheel').style.display = 'flex';
-      }
-      if (e.key === 'Escape') togglePause();
-      if (e.key === 'v') cameraMode = (cameraMode + 1) % 3;
-    });
+  // Hover asks once per frame, and innerText on a large section forces layout,
+  // so only the rect is re-read while the pointer stays on the same element.
+  // Clicks ask for fresh details since the page may have changed the element.
+  let lastPick = null;
 
-    window.addEventListener('keyup', (e) => {
-      keys[e.key.toLowerCase()] = false;
-      if (e.key === 'Alt') {
-        document.getElementById('char-wheel').style.display = 'none';
-      }
-    });
-
-    function togglePause() {
-      isPaused = !isPaused;
-      document.getElementById('pause-menu').style.display = isPaused ? 'block' : 'none';
+  function describePickTarget(element, fresh) {
+    if (fresh || lastPick?.element !== element) {
+      lastPick = { element, details: describePickElement(element) };
     }
+    const rect = element.getBoundingClientRect();
+    return {
+      rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+      ...lastPick.details,
+    };
+  }
 
-    function initGame() {
-      const container = document.getElementById('webgl-container');
-      scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x87ceeb); // Los Santos daytime sky
-      scene.fog = new THREE.FogExp2(0xcfd8dc, 0.004);
+  function inlineAll(original, clone) {
+    if (original.nodeType !== 1 || clone.nodeType !== 1) return;
 
-      camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
+    try {
+      const computedStyle = getComputedStyle(original);
+      // cssText on a computed style is the serialized declaration in modern
+      // Chromium/Safari — a single read beats enumerating ~400 longhand
+      // properties. Firefox returns "" here, so we fall back on empty.
+      const serialized = computedStyle.cssText;
+      if (serialized) {
+        clone.style.cssText = serialized;
+      } else {
+        const parts = new Array(computedStyle.length);
+        for (let index = 0; index < computedStyle.length; index += 1) {
+          const property = computedStyle[index];
+          parts[index] = `${property}:${computedStyle.getPropertyValue(property)};`;
+        }
+        clone.style.cssText = parts.join("");
+      }
+    } catch (_error) {}
 
-      renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      container.appendChild(renderer.domElement);
-
-      // Lighting
-      const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
-      scene.add(hemiLight);
-
-      const sunLight = new THREE.DirectionalLight(0xfff5e6, 1.2);
-      sunLight.position.set(100, 150, 50);
-      sunLight.castShadow = true;
-      sunLight.shadow.mapSize.width = 2048;
-      sunLight.shadow.mapSize.height = 2048;
-      scene.add(sunLight);
-
-      // Ground (Road Grid)
-      createCityEnvironment();
-
-      // Realistic Vehicle
-      createVehicle();
-
-      window.addEventListener('resize', onWindowResize);
-      animate();
+    const originalChildren = original.children;
+    const clonedChildren = clone.children;
+    for (
+      let index = 0;
+      index < originalChildren.length && index < clonedChildren.length;
+      index += 1
+    ) {
+      inlineAll(originalChildren[index], clonedChildren[index]);
     }
+  }
 
-    // --- Procedural City Generation (Downtown Los Santos style) ---
-    function createCityEnvironment() {
-      const citySize = 800;
+  function extractFontUrl(srcValue) {
+    const matches = [
+      ...srcValue.matchAll(
+        /url\(["']?([^"')]+)["']?\)(?:\s*format\(["']?([^"')]+)["']?\))?/gi,
+      ),
+    ];
+    if (matches.length === 0) return null;
+    const woff2 = matches.find((m) => m[2] && m[2].toLowerCase().includes("woff2"));
+    if (woff2) return woff2[1];
+    const woff = matches.find((m) => m[2] && m[2].toLowerCase().includes("woff"));
+    if (woff) return woff[1];
+    return matches[0][1];
+  }
 
-      // Ground Plane (Asphalt)
-      const groundGeo = new THREE.PlaneGeometry(citySize, citySize);
-      const groundMat = new THREE.MeshStandardMaterial({ color: 0x222225, roughness: 0.8 });
-      const ground = new THREE.Mesh(groundGeo, groundMat);
-      ground.rotation.x = -Math.PI / 2;
-      ground.receiveShadow = true;
-      scene.add(ground);
+  // Cache resolved font URL -> data URI across captures. Fonts on a page
+  // essentially never change, and a batch run emits multiple captures back to
+  // back — without this we'd refetch + re-base64 every time.
+  const fontDataUriCache = new Map();
+  const SRC_DECLARATION_RE = /src\s*:\s*[^;}]+/i;
 
-      // Procedural Skyscrapers and Palms
-      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-      for (let x = -citySize/2 + 40; x < citySize/2; x += 60) {
-        for (let z = -citySize/2 + 40; z < citySize/2; z += 60) {
-          if (Math.abs(x) < 30 && Math.abs(z) < 30) continue; // Keep spawn clear
-
-          const h = 20 + Math.random() * 90;
-          const w = 25 + Math.random() * 15;
-          const d = 25 + Math.random() * 15;
-
-          const color = Math.random() > 0.4 ? 0x2c3e50 : 0x7f8c8d;
-          const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.4 });
-          const building = new THREE.Mesh(boxGeo, mat);
-          building.scale.set(w, h, d);
-          building.position.set(x, h/2, z);
-          building.castShadow = true;
-          building.receiveShadow = true;
-          scene.add(building);
-          buildings.push(building);
+  async function fetchAsDataUri(url) {
+    if (fontDataUriCache.has(url)) return fontDataUriCache.get(url);
+    let dataUri = null;
+    try {
+      const response = await fetch(url, { mode: "cors", credentials: "omit" });
+      if (response.ok) {
+        const blob = await response.blob();
+        if (blob.size <= MAX_FONT_BYTES) {
+          dataUri = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () =>
+              resolve(typeof reader.result === "string" ? reader.result : null);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+          });
         }
       }
+    } catch (_error) {
+      dataUri = null;
     }
+    fontDataUriCache.set(url, dataUri);
+    return dataUri;
+  }
 
-    // --- GTA Style Sports Car Mesh ---
-    function createVehicle() {
-      car = new THREE.Group();
-
-      // Car Chassis
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc0392b, metalness: 0.8, roughness: 0.2 });
-      const cabinMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1 });
-
-      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.7, 4.8), bodyMat);
-      lowerBody.position.y = 0.6;
-      lowerBody.castShadow = true;
-      car.add(lowerBody);
-
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.6, 2.4), cabinMat);
-      cabin.position.set(0, 1.2, -0.3);
-      cabin.castShadow = true;
-      car.add(cabin);
-
-      // Headlights & Taillights
-      const lightGeo = new THREE.BoxGeometry(0.4, 0.15, 0.1);
-      const hlMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const hl1 = new THREE.Mesh(lightGeo, hlMat); hl1.position.set(0.8, 0.6, 2.41);
-      const hl2 = new THREE.Mesh(lightGeo, hlMat); hl2.position.set(-0.8, 0.6, 2.41);
-      car.add(hl1, hl2);
-
-      // Wheels
-      const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 16);
-      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
-      wheelGeo.rotateZ(Math.PI / 2);
-
-      const positions = [
-        [-1.2, 0.45, 1.5], [1.2, 0.45, 1.5],
-        [-1.2, 0.45, -1.5], [1.2, 0.45, -1.5]
-      ];
-
-      positions.forEach(pos => {
-        const w = new THREE.Mesh(wheelGeo, wheelMat);
-        w.position.set(...pos);
-        w.castShadow = true;
-        car.add(w);
-        wheels.push(w);
-      });
-
-      scene.add(car);
-    }
-
-    // --- Physics & Driving Loop ---
-    function updatePhysics() {
-      if (isPaused) return;
-
-      // Acceleration
-      if (keys['w'] || keys['arrowup']) carState.speed = Math.min(carState.maxSpeed, carState.speed + carState.accel);
-      else if (keys['s'] || keys['arrowdown']) carState.speed = Math.max(-carState.maxSpeed * 0.4, carState.speed - carState.accel);
-      else carState.speed *= carState.friction;
-
-      // Steering with speed sensitivity
-      if (Math.abs(carState.speed) > 0.02) {
-        const direction = carState.speed > 0 ? 1 : -1;
-        if (keys['a'] || keys['arrowleft']) carState.angle += carState.turnSpeed * direction;
-        if (keys['d'] || keys['arrowright']) carState.angle -= carState.turnSpeed * direction;
+  function collectFontFaceRuleTexts() {
+    const rules = [];
+    for (const sheet of document.styleSheets) {
+      let cssRules;
+      try {
+        cssRules = sheet.cssRules;
+      } catch (_error) {
+        continue;
       }
-
-      // Handbrake
-      if (keys[' ']) carState.speed *= 0.92;
-
-      // Update positions
-      carState.x += Math.sin(carState.angle) * carState.speed;
-      carState.z += Math.cos(carState.angle) * carState.speed;
-
-      car.position.set(carState.x, 0, carState.z);
-      car.rotation.y = carState.angle;
-
-      // Wheel spin animation
-      wheels.forEach(w => w.rotation.x += carState.speed * 1.2);
-
-      // Camera Follow System
-      updateCamera();
-
-      // Update Radar
-      drawRadar();
-    }
-
-    function updateCamera() {
-      const offsets = [
-        { y: 3.2, dist: -8.0 },  // Standard Chase
-        { y: 6.0, dist: -13.0 }, // Far Chase
-        { y: 1.2, dist: -1.0 }   // Bumper/Hood
-      ];
-      const opt = offsets[cameraMode];
-
-      const camX = carState.x - Math.sin(carState.angle) * opt.dist;
-      const camZ = carState.z - Math.cos(carState.angle) * opt.dist;
-
-      camera.position.lerp(new THREE.Vector3(camX, opt.y, camZ), 0.15);
-      camera.lookAt(carState.x, 1.2, carState.z);
-    }
-
-    // --- GTA Radar Drawing ---
-    function drawRadar() {
-      const canvas = document.getElementById('radar-canvas');
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      ctx.save();
-      ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate(-carState.angle);
-
-      // Draw simplified road grid on radar
-      ctx.strokeStyle = '#445566';
-      ctx.lineWidth = 4;
-      for (let i = -100; i <= 100; i += 30) {
-        ctx.beginPath();
-        ctx.moveTo(i, -100); ctx.lineTo(i, 100);
-        ctx.moveTo(-100, i); ctx.lineTo(100, i);
-        ctx.stroke();
+      if (!cssRules) continue;
+      for (const rule of cssRules) {
+        const cssText = rule.cssText || "";
+        if (cssText.startsWith("@font-face")) rules.push(cssText);
       }
-
-      ctx.restore();
-
-      // Player Blip (always pointing up)
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.moveTo(canvas.width/2, canvas.height/2 - 7);
-      ctx.lineTo(canvas.width/2 - 5, canvas.height/2 + 6);
-      ctx.lineTo(canvas.width/2 + 5, canvas.height/2 + 6);
-      ctx.closePath();
-      ctx.fill();
     }
+    return rules;
+  }
 
-    // --- Character Switch Handler ---
-    const chars = [
-      { id: 'char-m', color: 0x2980b9 }, // Michael
-      { id: 'char-f', color: 0x27ae60 }, // Franklin
-      { id: 'char-t', color: 0xe67e22 }  // Trevor
-    ];
-    chars.forEach(c => {
-      document.getElementById(c.id).addEventListener('click', () => {
-        document.querySelectorAll('.char-segment').forEach(s => s.classList.remove('selected'));
-        document.getElementById(c.id).classList.add('selected');
-        // GTA Zoom Out / Zoom In effect
-        triggerSatelliteSwitch();
-      });
+  async function buildInlinedFontCss() {
+    const ruleTexts = collectFontFaceRuleTexts();
+    if (ruleTexts.length === 0) return null;
+
+    const resolved = ruleTexts.map((cssText) => {
+      if (!SRC_DECLARATION_RE.test(cssText)) return null;
+      const srcMatch = cssText.match(/src\s*:\s*([^;}]+)[;}]/i);
+      if (!srcMatch) return null;
+      const url = extractFontUrl(srcMatch[1]);
+      if (!url) return null;
+      try {
+        return { cssText, url: new URL(url, document.baseURI).href };
+      } catch (_error) {
+        return null;
+      }
     });
 
-    function triggerSatelliteSwitch() {
-      const initialY = camera.position.y;
-      let step = 0;
-      function zoom() {
-        step++;
-        if (step < 30) camera.position.y += 2.5;
-        else if (step < 60) camera.position.y -= 2.5;
-        if (step < 60) requestAnimationFrame(zoom);
+    const dataUris = await Promise.all(
+      resolved.map((entry) => (entry ? fetchAsDataUri(entry.url) : Promise.resolve(null))),
+    );
+
+    const inlined = [];
+    let totalBytes = 0;
+    for (let index = 0; index < resolved.length; index += 1) {
+      const entry = resolved[index];
+      const dataUri = dataUris[index];
+      if (!entry || !dataUri) continue;
+      const approxBytes = dataUri.length * 0.75;
+      if (totalBytes + approxBytes > MAX_TOTAL_FONT_BYTES) break;
+      totalBytes += approxBytes;
+      inlined.push(entry.cssText.replace(SRC_DECLARATION_RE, `src: url("${dataUri}")`));
+    }
+    return inlined.length > 0 ? inlined.join("\n") : null;
+  }
+
+  function stripExternal(clone) {
+    const images = clone.querySelectorAll("img");
+    for (let index = 0; index < images.length; index += 1) {
+      const src = images[index].getAttribute("src");
+      if (src && !src.startsWith("data:")) images[index].removeAttribute("src");
+    }
+
+    const elements = clone.querySelectorAll("*");
+    for (let index = 0; index < elements.length; index += 1) {
+      const style = elements[index].style.cssText;
+      if (style && style.includes("url(")) {
+        elements[index].style.cssText = style.replace(
+          /url\(["']?(?!data:)[^)"']*["']?\)/gi,
+          "none",
+        );
       }
-      zoom();
+    }
+  }
+
+  function emitScroll() {
+    scrollRaf = 0;
+    if (!scrollForwarding) return;
+    postToTrustedTop({
+      type: "INLINE_EDIT_SCROLL",
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+      capabilities: PICK_CAPABILITIES,
+    });
+  }
+
+  window.addEventListener(
+    "scroll",
+    function () {
+      if (!scrollForwarding || scrollRaf) return;
+      scrollRaf = requestAnimationFrame(emitScroll);
+    },
+    { passive: true, capture: true },
+  );
+
+  async function handleCaptureRequest(event) {
+    const requestId = event.data.requestId;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+
+    function postResult(dataUrl) {
+      postToTrustedTop({
+        type: "INLINE_EDIT_SCREENSHOT_RESULT",
+        requestId,
+        dataUrl,
+        scrollX,
+        scrollY,
+      });
     }
 
-    function onWindowResize() {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+    try {
+      // Wait for any pending web fonts to resolve so both inline metrics and
+      // the @font-face inlining below see the same loaded faces.
+      if (document.fonts && document.fonts.ready) {
+        try {
+          await document.fonts.ready;
+        } catch (_error) {}
+      }
+
+      const clone = document.documentElement.cloneNode(true);
+      inlineAll(document.documentElement, clone);
+
+      const removedNodes = clone.querySelectorAll("script,link[rel=\"stylesheet\"],style");
+      for (let index = 0; index < removedNodes.length; index += 1) {
+        removedNodes[index].remove();
+      }
+
+      stripExternal(clone);
+
+      // Re-embed web fonts as data-URI @font-face rules so the SVG rasterizer
+      // can resolve them — external font URLs aren't fetched during
+      // foreignObject rendering, which would otherwise force a fallback face
+      // and change text metrics.
+      const inlinedFontCss = await buildInlinedFontCss();
+      if (inlinedFontCss) {
+        const styleEl = document.createElement("style");
+        styleEl.textContent = inlinedFontCss;
+        const head = clone.querySelector("head");
+        if (head) head.appendChild(styleEl);
+        else clone.insertBefore(styleEl, clone.firstChild);
+      }
+
+      const html = new XMLSerializer().serializeToString(clone);
+      const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+        '<foreignObject width="100%" height="100%">' +
+        `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px;overflow:hidden">` +
+        `<div style="position:relative;left:-${scrollX}px;top:-${scrollY}px">` +
+        html +
+        "</div></div></foreignObject></svg>";
+      const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const image = new Image();
+      image.onload = function () {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d").drawImage(image, 0, 0);
+        postResult(canvas.toDataURL("image/png"));
+      };
+      image.onerror = function () {
+        postResult(null);
+      };
+      image.src = svgUrl;
+    } catch (_error) {
+      postResult(null);
+    }
+  }
+
+  window.addEventListener("message", function (event) {
+    if (!event.data) return;
+    // Only accept messages from the direct parent frame. Blocks sibling /
+    // unrelated-window postMessage senders that could otherwise reach us.
+    if (event.source !== window.parent) return;
+
+    const trustedParentOrigin = getTrustedParentOrigin(event);
+    if (!trustedParentOrigin) return;
+    trustedTopOrigin = trustedParentOrigin;
+
+    if (event.data.type === "INLINE_EDIT_PICK") {
+      const element = resolvePickTarget(event.data.x, event.data.y);
+      postToTrustedTop({
+        type: "INLINE_EDIT_PICK_RESULT",
+        seq: event.data.seq,
+        target: element ? describePickTarget(element, event.data.fresh === true) : null,
+      });
+      return;
     }
 
-    function animate() {
-      requestAnimationFrame(animate);
-      updatePhysics();
-      renderer.render(scene, camera);
+    if (event.data.type === "INLINE_EDIT_SCROLL_START") {
+      scrollForwarding = true;
+      emitScroll();
+      return;
     }
 
-    // Menu Action Functions
-    function spawnNewVehicle() {
-      carState.x = 0; carState.z = 0; carState.speed = 0; carState.angle = 0;
-      togglePause();
+    if (event.data.type === "INLINE_EDIT_SCROLL_STOP") {
+      scrollForwarding = false;
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+      return;
     }
 
-    function switchTimeOfDay() {
-      const isNight = scene.background.r > 0.2;
-      scene.background = new THREE.Color(isNight ? 0x0a0f1d : 0x87ceeb);
-      scene.fog.color = new THREE.Color(isNight ? 0x0a0f1d : 0xcfd8dc);
-      togglePause();
+    if (event.data.type === "INLINE_EDIT_SCROLL_BY") {
+      const { deltaX, deltaY, deltaMode } = event.data;
+      if (!scrollForwarding || !Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
+      if (deltaMode !== 0 && deltaMode !== 1 && deltaMode !== 2) return;
+      const lineHeight =
+        parseFloat(getComputedStyle(document.documentElement).lineHeight) || DEFAULT_LINE_HEIGHT;
+      const scaleX = deltaMode === 1 ? lineHeight : deltaMode === 2 ? window.innerWidth : 1;
+      const scaleY = deltaMode === 1 ? lineHeight : deltaMode === 2 ? window.innerHeight : 1;
+      // The selection overlay receives the wheel event instead of this iframe.
+      // Instant scrolling preserves trackpad deltas even on smooth-scroll sites.
+      window.scrollBy({ left: deltaX * scaleX, top: deltaY * scaleY, behavior: "instant" });
+      emitScroll();
+      return;
     }
-  </script>
-</body>
+
+    if (event.data.type !== "INLINE_EDIT_CAPTURE_REQUEST") return;
+
+    handleCaptureRequest(event);
+  });
+})();
+
+
+</script></body>
 </html>
